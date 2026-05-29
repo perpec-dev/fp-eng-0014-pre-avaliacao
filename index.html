@@ -1,0 +1,746 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>Pré-Avaliação de Engenharia — Perpec Oilfield Supply</title>
+
+<!-- ===== CONFIG ===== -->
+<script>
+  const CONFIG = {
+    // Cole aqui a URL do webhook do Make (cenário que recebe o JSON e envia ao Monday)
+    WEBHOOK_URL: "",
+    // Compressão de fotos antes do envio (Make tem limite de payload)
+    PHOTO_MAX_DIM: 1280,   // px (maior lado)
+    PHOTO_QUALITY: 0.78    // JPEG quality 0..1
+  };
+</script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --red:#C0392B;--red2:#961c13;--dark:#1A1210;
+  --bg:#F2F1ED;--surface:#FFFFFF;--surface2:#F8F7F5;
+  --border:#E0DBD5;--border2:#C5BDB5;
+  --text:#18171A;--muted:#6A6760;
+  --accent:#C0392B;--accent-lt:#FDF0EF;
+  --radius:8px;--radius-lg:12px;
+}
+body{font-family:"Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;-webkit-font-smoothing:antialiased}
+.site-header{background:#fff;border-bottom:3px solid var(--red);box-shadow:0 2px 8px rgba(0,0,0,.08)}
+.header-inner{max-width:900px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;padding:.7rem 1.5rem}
+.header-logo img{height:44px;width:auto;display:block}
+.header-right{text-align:right}
+.header-right .title{font-size:15px;font-weight:700;color:var(--dark)}
+.header-right .sub{font-size:11px;color:var(--muted);margin-top:2px}
+.doc-strip{background:var(--dark);padding:.55rem 1.5rem}
+.doc-strip-inner{max-width:900px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.4rem}
+.doc-code-label{font-size:11px;color:#A09090;letter-spacing:.05em;text-transform:uppercase;margin-right:4px}
+.doc-code-prefix{font-size:12px;font-weight:700;color:#fff;letter-spacing:.08em;margin-right:2px}
+.doc-code-val{font-family:"Courier New",monospace;font-size:14px;font-weight:700;color:#fff;letter-spacing:.1em}
+.doc-meta{font-size:11px;color:#B0A0A0}
+.doc-req{font-size:11px;color:#E09090}
+.sticky-top{position:sticky;top:0;z-index:100}
+.wrap{max-width:900px;margin:0 auto;padding:1.8rem 1rem 4rem}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);margin-bottom:1.1rem;box-shadow:0 1px 3px rgba(0,0,0,.05);position:relative}
+.card-head{background:var(--dark);padding:.65rem 1.3rem;display:flex;align-items:center;gap:8px;border-radius:var(--radius-lg) var(--radius-lg) 0 0}
+.card-head h2{font-size:10.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#D4C8C4}
+.card-head svg{width:13px;height:13px;stroke:#C0392B;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.card-body{padding:1.25rem 1.3rem}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:13px}
+.g3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:13px}
+.full{grid-column:1/-1}
+@media(max-width:600px){.g2,.g3{grid-template-columns:1fr}.full{grid-column:1}}
+.field{display:flex;flex-direction:column;gap:5px}
+.field label{font-size:11.5px;font-weight:600;color:var(--muted);letter-spacing:.02em}
+.req{color:var(--red);margin-left:1px}
+.field input,.field textarea,.field select{border:1px solid var(--border2);border-radius:var(--radius);padding:9px 11px;font-size:14px;font-family:inherit;color:var(--text);background:var(--surface);transition:border-color .14s,box-shadow .14s;width:100%}
+.field input:focus,.field textarea:focus,.field select:focus{outline:none;border-color:var(--red);box-shadow:0 0 0 3px rgba(192,57,43,.12)}
+.field input[readonly]{background:var(--surface2);color:var(--muted);cursor:default;border-style:dashed}
+.field textarea{resize:vertical;min-height:72px}
+.divider{height:1px;background:var(--border);margin:16px 0}
+.pill-group{display:flex;gap:7px;flex-wrap:wrap;padding-top:2px}
+.pill-radio{display:none}
+.pill-label{padding:7px 16px;border-radius:20px;font-size:12.5px;font-weight:500;border:1px solid var(--border2);cursor:pointer;background:var(--surface);color:var(--muted);transition:all .13s;user-select:none}
+.pill-radio:checked + .pill-label{background:var(--dark);border-color:var(--dark);color:#fff}
+.pill-tipo-proj:checked + .pill-label{background:#EEF2FF;border-color:#6B82CF;color:#3D5AC0;font-weight:700}
+.pill-tipo-mnt:checked + .pill-label{background:#FFFBEB;border-color:#D4A017;color:#92400E;font-weight:700}
+.pill-doc:checked + .pill-label{background:var(--red);border-color:var(--red);color:#fff;font-weight:700}
+
+.item-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);margin-bottom:10px;position:relative;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.item-card.sub{border-left:4px solid var(--red)}
+.item-anim{animation:slideIn .2s ease}
+@keyframes slideIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.item-head{background:var(--dark);display:flex;align-items:center;justify-content:space-between;padding:.65rem 1.2rem;border-radius:var(--radius-lg) var(--radius-lg) 0 0;cursor:pointer;user-select:none;gap:8px}
+.item-card.sub .item-head{border-radius:8px 8px 0 0}
+.item-badge{font-size:10.5px;font-weight:700;letter-spacing:.06em;background:rgba(192,57,43,.2);color:#E08070;border-radius:20px;padding:3px 10px;flex-shrink:0;font-family:"Courier New",monospace}
+.item-card.sub .item-badge{background:rgba(192,57,43,.3);color:#ffb4a8}
+.item-title-text{flex:1;font-size:13px;font-weight:500;color:#D4C8C4;margin:0 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item-acts{display:flex;gap:6px;flex-shrink:0;align-items:center}
+.btn-remove{width:26px;height:26px;border-radius:6px;background:none;border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;color:#9A8A85;font-size:20px;line-height:1;transition:background .13s,color .13s}
+.btn-remove:hover{background:rgba(192,57,43,.2);color:var(--red)}
+.btn-add-sub{padding:4px 10px;border-radius:6px;background:rgba(192,57,43,.15);border:none;cursor:pointer;color:#E08070;font-size:11px;font-weight:700;font-family:inherit;transition:background .13s;white-space:nowrap}
+.btn-add-sub:hover{background:rgba(192,57,43,.3);color:#fff}
+.item-body{padding:1.2rem 1.3rem;display:none;flex-direction:column;gap:13px;border-top:1px solid var(--border)}
+.item-body.open{display:flex}
+.btn-add-item{width:100%;display:flex;align-items:center;justify-content:center;gap:7px;border:1.5px dashed var(--border2);background:none;border-radius:var(--radius-lg);padding:12px;font-size:13.5px;font-family:inherit;cursor:pointer;color:var(--red);font-weight:600;transition:background .13s,border-color .13s;margin-bottom:1rem}
+.btn-add-item:hover{background:var(--accent-lt);border-color:var(--red)}
+.empty-state{text-align:center;padding:2rem 1rem;color:var(--muted);font-size:13px;border:1.5px dashed var(--border2);border-radius:var(--radius-lg);margin-bottom:10px}
+
+/* Foto */
+.photo-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.photo-thumb{position:relative;width:84px;height:84px;border-radius:8px;overflow:hidden;border:1px solid var(--border2);background:var(--surface2);flex-shrink:0}
+.photo-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.photo-thumb .ph-x{position:absolute;top:2px;right:2px;width:22px;height:22px;border-radius:50%;background:rgba(0,0,0,.7);color:#fff;border:none;cursor:pointer;font-size:14px;line-height:1;display:flex;align-items:center;justify-content:center}
+.photo-thumb .ph-x:hover{background:var(--red)}
+.photo-meta{font-size:10.5px;color:var(--muted);margin-top:4px}
+.photo-btn-row{display:flex;gap:8px;flex-wrap:wrap}
+.btn-photo{display:inline-flex;align-items:center;gap:6px;background:var(--surface2);border:1px dashed var(--border2);color:var(--red);font-weight:600;padding:9px 14px;border-radius:var(--radius);cursor:pointer;font-size:13px;font-family:inherit;transition:background .13s}
+.btn-photo:hover{background:var(--accent-lt);border-color:var(--red)}
+.btn-photo input{display:none}
+
+.act-bar{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:1.1rem 1.3rem;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;box-shadow:0 1px 3px rgba(0,0,0,.05)}
+.act-group{display:flex;gap:8px;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:9px 16px;border:none;border-radius:var(--radius);font-size:13px;font-weight:600;cursor:pointer;transition:all .13s;font-family:inherit;white-space:nowrap}
+.btn:hover{transform:translateY(-1px);box-shadow:0 4px 12px rgba(0,0,0,.15)}
+.btn:active{transform:translateY(0)}
+.btn-red{background:var(--red);color:#fff}
+.btn-red:hover{background:var(--red2)}
+.btn-outline{background:transparent;color:var(--text);border:1px solid var(--border2)}
+.btn-outline:hover{background:var(--surface2);border-color:#9A9087}
+.btn:disabled{background:var(--border2) !important;cursor:not-allowed;color:var(--muted);transform:none !important;box-shadow:none !important}
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--dark);color:#fff;border-radius:var(--radius-lg);padding:12px 20px;font-size:13.5px;font-weight:600;pointer-events:none;opacity:0;transition:opacity .2s,transform .2s;z-index:99999;max-width:90vw;text-align:center;white-space:pre-line}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.toast.success{background:#155724}
+.toast.error{background:var(--red)}
+.count-pill{display:inline-flex;align-items:center;background:rgba(192,57,43,.15);color:#E08070;border-radius:20px;padding:3px 10px;font-size:11px;font-weight:700;letter-spacing:.04em;margin-left:auto}
+.page-footer{text-align:center;font-size:12px;color:#aaa;margin-top:32px;padding-bottom:24px}
+.outro-wrap{display:none;margin-top:8px}
+.outro-wrap.show{display:block}
+@media(max-width:768px){.act-bar{flex-direction:column;align-items:stretch}.act-group{justify-content:stretch}.btn{width:100%}}
+@media(max-width:480px){.header-logo img{height:36px}.card-body{padding:1rem}.item-body{padding:1rem}.item-title-text{display:none}}
+</style>
+</head>
+<body>
+
+<div class="sticky-top">
+<header class="site-header">
+  <div class="header-inner">
+    <div class="header-logo">
+      <img src="PERPEC - LOGO PRINCIPAL.png" alt="Perpec Oilfield Supply"/>
+    </div>
+    <div class="header-right">
+      <div class="title">Pré-Avaliação de Engenharia</div>
+      <div class="sub">Formulário interno — uso exclusivo colaboradores</div>
+    </div>
+  </div>
+</header>
+<div class="doc-strip">
+  <div class="doc-strip-inner">
+    <div>
+      <span class="doc-code-label">Tipo</span>
+      <span class="doc-code-prefix" id="hdrTipo">—</span>
+      &nbsp;&nbsp;
+      <span class="doc-code-label">Doc</span>
+      <span class="doc-code-val" id="hdrDoc">—</span>
+    </div>
+    <span class="doc-meta">FP-ENG-0001 RevForm.00 &nbsp;|&nbsp; <span id="stripInfo">—</span></span>
+    <span class="doc-req">* Campos obrigatórios</span>
+  </div>
+</div>
+</div>
+
+<main class="wrap">
+
+  <!-- IDENTIFICAÇÃO DA AVALIAÇÃO -->
+  <div class="card">
+    <div class="card-head">
+      <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="8" y1="8" x2="16" y2="8"/><line x1="8" y1="12" x2="16" y2="12"/><line x1="8" y1="16" x2="12" y2="16"/></svg>
+      <h2>Identificação da Avaliação</h2>
+    </div>
+    <div class="card-body">
+
+      <div class="g2" style="margin-bottom:13px">
+        <div class="field">
+          <label>Avaliador (nome) <span class="req">*</span></label>
+          <input type="text" id="avaliador" placeholder="Quem está fazendo a pré-avaliação" oninput="updHdr()">
+        </div>
+        <div class="field">
+          <label>Data e Hora (automático)</label>
+          <input type="text" id="dataHora" readonly>
+        </div>
+      </div>
+
+      <div class="field" style="margin-bottom:13px">
+        <label>Tipo de Avaliação <span class="req">*</span></label>
+        <div class="pill-group">
+          <input type="radio" class="pill-radio pill-tipo-proj" name="tipoAval" id="ta_proj" value="Projeto" onchange="updHdr()">
+          <label class="pill-label" for="ta_proj">Projeto</label>
+          <input type="radio" class="pill-radio pill-tipo-mnt" name="tipoAval" id="ta_mnt" value="Manutenção" onchange="updHdr()">
+          <label class="pill-label" for="ta_mnt">Manutenção</label>
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="field" style="margin-bottom:13px">
+        <label>Tipo de Documento <span class="req">*</span></label>
+        <div class="pill-group">
+          <input type="radio" class="pill-radio pill-doc" name="tipoDoc" id="td_of" value="OF" onchange="updDocType()">
+          <label class="pill-label" for="td_of">OF — Ordem de Fornecimento</label>
+          <input type="radio" class="pill-radio pill-doc" name="tipoDoc" id="td_oa" value="OA" onchange="updDocType()">
+          <label class="pill-label" for="td_oa">OA — Ordem de Avaliação</label>
+          <input type="radio" class="pill-radio pill-doc" name="tipoDoc" id="td_out" value="Outro" onchange="updDocType()">
+          <label class="pill-label" for="td_out">Outro</label>
+        </div>
+      </div>
+
+      <div class="g2" id="docNumWrap" style="margin-bottom:13px;display:none">
+        <div class="field">
+          <label>Número do Documento <span class="req">*</span></label>
+          <input type="text" id="docNum" placeholder="Ex.: OF-1234 / OA-0056" oninput="updHdr()">
+        </div>
+      </div>
+
+      <div class="field outro-wrap" id="outroWrap">
+        <label>Descreva o tipo do documento <span class="req">*</span></label>
+        <input type="text" id="outroDesc" placeholder="Ex.: e-mail interno, solicitação verbal, RNC nº ...">
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="field">
+        <label>Origem da Solicitação <span class="req">*</span></label>
+        <textarea id="origem" rows="4" placeholder="Descreva detalhadamente de onde veio a solicitação: cliente, contexto, motivação, contato responsável, contrato vinculado, etc."></textarea>
+      </div>
+    </div>
+  </div>
+
+  <!-- ITENS DA PRÉ-AVALIAÇÃO -->
+  <div class="card">
+    <div class="card-head">
+      <svg viewBox="0 0 24 24"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+      <h2>Itens da Pré-Avaliação</h2>
+      <span class="count-pill" id="itemCount">0 itens</span>
+    </div>
+    <div class="card-body" style="padding-bottom:.8rem">
+      <div id="itemsBox"></div>
+      <div class="empty-state" id="noItems">
+        <div style="font-size:28px;margin-bottom:6px">🔧</div>
+        Nenhum item adicionado. Clique em "Adicionar Item" abaixo para começar.<br>
+        <span style="font-size:11.5px">Cada item pode receber subitens em qualquer profundidade (1 → 1.1 → 1.1.1 → ...).</span>
+      </div>
+      <button class="btn-add-item" onclick="addItem(null)">
+        <span style="font-size:20px;line-height:1">+</span> Adicionar Item
+      </button>
+    </div>
+  </div>
+
+  <!-- AÇÕES -->
+  <div class="act-bar">
+    <div class="act-group">
+      <button class="btn btn-outline" onclick="limpar()">Limpar Tudo</button>
+    </div>
+    <div class="act-group" style="align-items:center;gap:10px;flex-wrap:wrap">
+      <button class="btn btn-red" id="btnEnviar" onclick="enviar()">⬆ Enviar Pré-Avaliação</button>
+    </div>
+  </div>
+
+  <div class="page-footer">Perpec Oilfield Supply — Sistema de Pré-Avaliação de Engenharia</div>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ============================================================
+   ESTADO
+============================================================ */
+let items = [];      // { id, parentId, data:{nome,rastreio,codServ,desc,acoes,fotos:[{name,size,dataUrl}]} }
+let idCtr = 0;
+
+/* ============================================================
+   INIT
+============================================================ */
+window.onload = () => {
+  tickDataHora();
+  setInterval(tickDataHora, 30000); // atualiza a cada 30s
+  updHdr();
+};
+
+function tickDataHora() {
+  const d = new Date();
+  const pad = n => String(n).padStart(2,'0');
+  const txt = `${pad(d.getDate())}/${pad(d.getMonth()+1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  document.getElementById('dataHora').value = txt;
+}
+
+function getTipoAval(){ return (document.querySelector('input[name="tipoAval"]:checked')||{}).value||''; }
+function getTipoDoc(){  return (document.querySelector('input[name="tipoDoc"]:checked')||{}).value||''; }
+
+function updDocType() {
+  const t = getTipoDoc();
+  document.getElementById('docNumWrap').style.display = (t==='OF'||t==='OA') ? '' : 'none';
+  document.getElementById('outroWrap').classList.toggle('show', t==='Outro');
+  updHdr();
+}
+
+function updHdr() {
+  const ta = getTipoAval();
+  const td = getTipoDoc();
+  document.getElementById('hdrTipo').textContent = ta || '—';
+  const num = document.getElementById('docNum').value.trim();
+  const outro = document.getElementById('outroDesc') ? document.getElementById('outroDesc').value.trim() : '';
+  let docTxt = '—';
+  if (td === 'OF' || td === 'OA') docTxt = num ? `${td}-${num}` : td;
+  else if (td === 'Outro') docTxt = outro ? `OUTRO: ${outro.slice(0,30)}` : 'OUTRO';
+  document.getElementById('hdrDoc').textContent = docTxt;
+  const av = document.getElementById('avaliador').value.trim();
+  document.getElementById('stripInfo').textContent = av ? `Avaliador: ${av}` : '—';
+}
+
+/* ============================================================
+   ÁRVORE DE ITENS
+============================================================ */
+function addItem(parentId) {
+  idCtr++;
+  const newItem = {
+    id: idCtr,
+    parentId: parentId,
+    data: { nome:'', rastreio:'', codServ:'', desc:'', acoes:'', fotos:[] }
+  };
+  // Inserir logo após o último descendente do parent (ou no fim, se top-level)
+  if (parentId === null) {
+    items.push(newItem);
+  } else {
+    const lastDescIdx = lastDescendantIndex(parentId);
+    items.splice(lastDescIdx + 1, 0, newItem);
+  }
+  renderItems();
+  togBody(idCtr, true);
+  // scroll para o novo item
+  setTimeout(()=>{
+    const el = document.getElementById('ic_'+idCtr);
+    if (el) el.scrollIntoView({behavior:'smooth', block:'center'});
+  }, 50);
+}
+
+function lastDescendantIndex(id) {
+  // retorna o índice do último descendente (recursivo) do item com esse id
+  const startIdx = items.findIndex(i => i.id === id);
+  if (startIdx < 0) return items.length - 1;
+  let last = startIdx;
+  const isDescendant = (item, ancestorId) => {
+    let p = item.parentId;
+    while (p !== null) {
+      if (p === ancestorId) return true;
+      const parent = items.find(i => i.id === p);
+      if (!parent) return false;
+      p = parent.parentId;
+    }
+    return false;
+  };
+  for (let i = startIdx + 1; i < items.length; i++) {
+    if (isDescendant(items[i], id)) last = i;
+  }
+  return last;
+}
+
+function removeItem(id) {
+  const it = items.find(i => i.id === id);
+  if (!it) return;
+  const childCount = countDescendants(id);
+  const msg = childCount > 0
+    ? `Remover este item e seus ${childCount} subitem(ns)?`
+    : 'Remover este item?';
+  if (!confirm(msg)) return;
+  // remover o item e todos os descendentes
+  const toRemove = new Set([id]);
+  let changed = true;
+  while (changed) {
+    changed = false;
+    items.forEach(i => {
+      if (toRemove.has(i.parentId) && !toRemove.has(i.id)) {
+        toRemove.add(i.id); changed = true;
+      }
+    });
+  }
+  items = items.filter(i => !toRemove.has(i.id));
+  renderItems();
+}
+
+function countDescendants(id) {
+  let count = 0;
+  const stack = [id];
+  while (stack.length) {
+    const cur = stack.pop();
+    items.forEach(i => {
+      if (i.parentId === cur) { count++; stack.push(i.id); }
+    });
+  }
+  return count;
+}
+
+function numOf(id) {
+  const it = items.find(i => i.id === id);
+  if (!it) return '';
+  const siblings = items.filter(i => i.parentId === it.parentId);
+  const idx = siblings.indexOf(it) + 1;
+  if (it.parentId === null) return String(idx);
+  return numOf(it.parentId) + '.' + idx;
+}
+
+function depthOf(id) {
+  const it = items.find(i => i.id === id);
+  if (!it) return 0;
+  let d = 0, p = it.parentId;
+  while (p !== null) {
+    const par = items.find(i => i.id === p);
+    if (!par) break;
+    d++; p = par.parentId;
+  }
+  return d;
+}
+
+/* ============================================================
+   RENDER
+============================================================ */
+function togBody(id, forceOpen) {
+  const el = document.getElementById('ib_'+id);
+  if (!el) return;
+  if (forceOpen) el.classList.add('open');
+  else el.classList.toggle('open');
+}
+
+function renderItems() {
+  const box = document.getElementById('itemsBox');
+  const noEl = document.getElementById('noItems');
+  const cnt = document.getElementById('itemCount');
+  if (!items.length) {
+    box.innerHTML = ''; noEl.style.display = '';
+    cnt.textContent = '0 itens'; return;
+  }
+  noEl.style.display = 'none';
+  cnt.textContent = items.length + ' ' + (items.length === 1 ? 'item' : 'itens');
+
+  // Render em profundidade (depth-first) preservando ordem de inserção
+  let html = '';
+  const renderTree = (parentId) => {
+    const children = items.filter(i => i.parentId === parentId);
+    children.forEach(child => {
+      html += renderCard(child);
+      renderTree(child.id);
+    });
+  };
+  renderTree(null);
+  box.innerHTML = html;
+
+  // (re)hidratar thumbnails
+  items.forEach(it => renderPhotoThumbs(it.id));
+  // manter aberto o que estava aberto: marcar como open por padrão para itens recém-criados
+  // (gerenciado por togBody no addItem)
+}
+
+function esc(s) {
+  return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function renderCard(item) {
+  const num = numOf(item.id);
+  const depth = depthOf(item.id);
+  const isSub = depth > 0;
+  const indent = Math.min(depth, 6) * 20; // limite visual de margem
+  const d = item.data;
+  const titlePreview = d.nome ? d.nome.slice(0,55) + (d.nome.length>55?'…':'') : '';
+
+  return ''
+    +'<div class="item-card item-anim '+(isSub?'sub':'')+'" id="ic_'+item.id+'" style="margin-left:'+indent+'px">'
+      +'<div class="item-head" onclick="togBody('+item.id+')">'
+        +'<span class="item-badge">'+num+'</span>'
+        +'<span class="item-title-text" id="ttl_'+item.id+'">'+esc(titlePreview)+'</span>'
+        +'<div class="item-acts" onclick="event.stopPropagation()">'
+          +'<button class="btn-add-sub" onclick="addItem('+item.id+')">+ Subitem</button>'
+          +'<button class="btn-remove" onclick="removeItem('+item.id+')" title="Remover">×</button>'
+        +'</div>'
+      +'</div>'
+      +'<div class="item-body" id="ib_'+item.id+'">'
+
+        +'<div class="g2">'
+          +'<div class="field full">'
+            +'<label>Descrição / Nome da Peça <span class="req">*</span></label>'
+            +'<input type="text" value="'+esc(d.nome)+'" placeholder="Ex.: válvula gaveta, sede da válvula gaveta, anel devlon..." oninput="setF('+item.id+',\'nome\',this.value);refreshTtl('+item.id+')">'
+          +'</div>'
+        +'</div>'
+
+        +'<div class="g2">'
+          +'<div class="field">'
+            +'<label>Identificação de Rastreabilidade <span class="req">*</span></label>'
+            +'<input type="text" value="'+esc(d.rastreio)+'" placeholder="Código Perpec, Part Number do cliente, S/N..." oninput="setF('+item.id+',\'rastreio\',this.value)">'
+          +'</div>'
+          +'<div class="field">'
+            +'<label>Código de Serviço <span style="font-size:10px;color:var(--muted);font-weight:400">(opcional)</span></label>'
+            +'<input type="text" value="'+esc(d.codServ)+'" placeholder="Quando aplicável" oninput="setF('+item.id+',\'codServ\',this.value)">'
+          +'</div>'
+        +'</div>'
+
+        +'<div class="field">'
+          +'<label>Fotos da Peça <span style="font-size:10px;color:var(--muted);font-weight:400">(câmera ou galeria — múltiplas)</span></label>'
+          +'<div class="photo-btn-row">'
+            +'<label class="btn-photo">'
+              +'<span>📷</span> Tirar Foto'
+              +'<input type="file" accept="image/*" capture="environment" multiple onchange="handleFiles('+item.id+',this.files);this.value=\'\'">'
+            +'</label>'
+            +'<label class="btn-photo">'
+              +'<span>🖼️</span> Galeria'
+              +'<input type="file" accept="image/*" multiple onchange="handleFiles('+item.id+',this.files);this.value=\'\'">'
+            +'</label>'
+          +'</div>'
+          +'<div class="photo-row" id="phRow_'+item.id+'"></div>'
+          +'<div class="photo-meta" id="phMeta_'+item.id+'"></div>'
+        +'</div>'
+
+        +'<div class="field">'
+          +'<label>Descrição da Pré-Avaliação <span class="req">*</span></label>'
+          +'<textarea rows="3" placeholder="Estado da peça, observações técnicas, defeitos identificados, medições..." oninput="setF('+item.id+',\'desc\',this.value)">'+esc(d.desc)+'</textarea>'
+        +'</div>'
+
+        +'<div class="field">'
+          +'<label>Possíveis Futuras Ações</label>'
+          +'<textarea rows="3" placeholder="Recuperação, substituição, reusinagem, descarte, ensaio adicional..." oninput="setF('+item.id+',\'acoes\',this.value)">'+esc(d.acoes)+'</textarea>'
+        +'</div>'
+
+      +'</div>'
+    +'</div>';
+}
+
+function setF(id, key, val) {
+  const it = items.find(i => i.id === id);
+  if (it) it.data[key] = val;
+}
+
+function refreshTtl(id) {
+  const it = items.find(i => i.id === id);
+  if (!it) return;
+  const el = document.getElementById('ttl_'+id);
+  if (!el) return;
+  const d = it.data.nome;
+  el.textContent = d ? d.slice(0,55) + (d.length>55?'…':'') : '';
+}
+
+/* ============================================================
+   FOTOS — compressão e thumbnails
+============================================================ */
+async function handleFiles(itemId, fileList) {
+  if (!fileList || !fileList.length) return;
+  const it = items.find(i => i.id === itemId);
+  if (!it) return;
+  const meta = document.getElementById('phMeta_'+itemId);
+  if (meta) meta.textContent = 'Processando '+fileList.length+' foto(s)…';
+  let added = 0;
+  for (const file of fileList) {
+    if (!file.type.startsWith('image/')) continue;
+    try {
+      const compressed = await compressImage(file, CONFIG.PHOTO_MAX_DIM, CONFIG.PHOTO_QUALITY);
+      it.data.fotos.push({
+        name: file.name || ('foto_'+Date.now()+'.jpg'),
+        size: compressed.size,
+        dataUrl: compressed.dataUrl,
+        ts: new Date().toISOString()
+      });
+      added++;
+    } catch(e) { console.error('Erro foto:', e); }
+  }
+  renderPhotoThumbs(itemId);
+  if (meta) meta.textContent = it.data.fotos.length + ' foto(s) anexada(s).';
+  if (added) showToast(added+' foto(s) adicionada(s).', 'success');
+}
+
+function compressImage(file, maxDim, quality) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = reject;
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = reject;
+      img.onload = () => {
+        let { width, height } = img;
+        if (width > height && width > maxDim) {
+          height = Math.round(height * maxDim / width); width = maxDim;
+        } else if (height >= width && height > maxDim) {
+          width = Math.round(width * maxDim / height); height = maxDim;
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width; canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, width, height);
+        const dataUrl = canvas.toDataURL('image/jpeg', quality);
+        // estimar tamanho em bytes a partir do base64
+        const base64 = dataUrl.split(',')[1] || '';
+        const size = Math.floor(base64.length * 3 / 4);
+        resolve({ dataUrl, size });
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function renderPhotoThumbs(itemId) {
+  const row = document.getElementById('phRow_'+itemId);
+  const meta = document.getElementById('phMeta_'+itemId);
+  if (!row) return;
+  const it = items.find(i => i.id === itemId);
+  if (!it) return;
+  if (!it.data.fotos.length) {
+    row.innerHTML = '';
+    if (meta) meta.textContent = '';
+    return;
+  }
+  row.innerHTML = it.data.fotos.map((f,idx) => (
+    '<div class="photo-thumb">'
+     +'<img src="'+f.dataUrl+'" alt="">'
+     +'<button class="ph-x" onclick="removePhoto('+itemId+','+idx+')" title="Remover">×</button>'
+    +'</div>'
+  )).join('');
+  const totalKB = it.data.fotos.reduce((s,f)=>s+(f.size||0),0)/1024;
+  if (meta) meta.textContent = `${it.data.fotos.length} foto(s) · ${totalKB.toFixed(0)} KB total`;
+}
+
+function removePhoto(itemId, idx) {
+  const it = items.find(i => i.id === itemId);
+  if (!it) return;
+  it.data.fotos.splice(idx, 1);
+  renderPhotoThumbs(itemId);
+}
+
+/* ============================================================
+   VALIDAÇÃO + ENVIO
+============================================================ */
+function validar() {
+  const erros = [];
+  if (!document.getElementById('avaliador').value.trim()) erros.push('Avaliador');
+  if (!getTipoAval()) erros.push('Tipo de Avaliação (Projeto/Manutenção)');
+  const td = getTipoDoc();
+  if (!td) erros.push('Tipo de Documento');
+  if ((td === 'OF' || td === 'OA') && !document.getElementById('docNum').value.trim()) erros.push('Número do Documento');
+  if (td === 'Outro' && !document.getElementById('outroDesc').value.trim()) erros.push('Descrição do tipo de documento');
+  if (!document.getElementById('origem').value.trim()) erros.push('Origem da Solicitação');
+  if (!items.length) { erros.push('Adicione pelo menos um item'); return erros; }
+  items.forEach(it => {
+    const n = numOf(it.id), d = it.data;
+    if (!d.nome.trim())    erros.push('Item '+n+': Descrição/Nome');
+    if (!d.rastreio.trim())erros.push('Item '+n+': Rastreabilidade');
+    if (!d.desc.trim())    erros.push('Item '+n+': Descrição da pré-avaliação');
+  });
+  return erros;
+}
+
+function coletarDados() {
+  // Monta árvore aninhada de itens (mais amigável para o Make/Monday)
+  const buildTree = (parentId) => items
+    .filter(i => i.parentId === parentId)
+    .map(i => ({
+      id: i.id,
+      numero: numOf(i.id),
+      nivel: depthOf(i.id) + 1,
+      descricao_nome: i.data.nome,
+      rastreabilidade: i.data.rastreio,
+      codigo_servico: i.data.codServ,
+      descricao_pre_avaliacao: i.data.desc,
+      futuras_acoes: i.data.acoes,
+      fotos: i.data.fotos.map(f => ({
+        nome: f.name,
+        tamanho_bytes: f.size,
+        timestamp: f.ts,
+        base64: f.dataUrl  // dataURL completo: "data:image/jpeg;base64,..."
+      })),
+      subitens: buildTree(i.id)
+    }));
+
+  // Versão "flat" também útil para o Make iterar
+  const flat = items.map(i => ({
+    id: i.id,
+    parent_id: i.parentId,
+    numero: numOf(i.id),
+    nivel: depthOf(i.id) + 1,
+    descricao_nome: i.data.nome,
+    rastreabilidade: i.data.rastreio,
+    codigo_servico: i.data.codServ,
+    descricao_pre_avaliacao: i.data.desc,
+    futuras_acoes: i.data.acoes,
+    qtd_fotos: i.data.fotos.length
+  }));
+
+  const td = getTipoDoc();
+  return {
+    formulario: 'Pré-Avaliação de Engenharia',
+    codigo_form: 'FP-ENG-0001',
+    rev_form: '00',
+    timestamp_iso: new Date().toISOString(),
+    data_hora_local: document.getElementById('dataHora').value,
+    avaliador: document.getElementById('avaliador').value.trim(),
+    tipo_avaliacao: getTipoAval(),
+    tipo_documento: td,
+    numero_documento: (td === 'OF' || td === 'OA') ? document.getElementById('docNum').value.trim() : '',
+    outro_documento_desc: (td === 'Outro') ? document.getElementById('outroDesc').value.trim() : '',
+    origem_solicitacao: document.getElementById('origem').value.trim(),
+    total_itens: items.length,
+    total_fotos: items.reduce((s,i)=>s+i.data.fotos.length, 0),
+    itens_arvore: buildTree(null),
+    itens_flat: flat
+  };
+}
+
+async function enviar() {
+  const erros = validar();
+  if (erros.length) {
+    showToast('Preencha os campos obrigatórios:\n• ' + erros.slice(0,5).join('\n• ') + (erros.length > 5 ? '\n  ...e mais '+(erros.length-5) : ''), 'error');
+    return;
+  }
+  const btn = document.getElementById('btnEnviar');
+  btn.disabled = true; btn.textContent = '⏳ Enviando...';
+  try {
+    const payload = coletarDados();
+    if (!CONFIG.WEBHOOK_URL) {
+      console.log('PAYLOAD (webhook não configurado):', payload);
+      showToast('Webhook não configurado.\nPayload exibido no console (F12).', 'error');
+      return;
+    }
+    const res = await fetch(CONFIG.WEBHOOK_URL, {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) throw new Error('HTTP '+res.status);
+    showToast('Pré-avaliação enviada com sucesso!', 'success');
+  } catch(e) {
+    console.error(e);
+    showToast('Erro ao enviar: '+e.message, 'error');
+  } finally {
+    btn.disabled = false; btn.textContent = '⬆ Enviar Pré-Avaliação';
+  }
+}
+
+function limpar() {
+  if (!confirm('Limpar todo o formulário?')) return;
+  items = []; idCtr = 0;
+  document.querySelectorAll('input[type="text"],textarea').forEach(el => { if (el.id !== 'dataHora') el.value = ''; });
+  document.querySelectorAll('input[type="radio"]').forEach(el => { el.checked = false; });
+  document.getElementById('docNumWrap').style.display = 'none';
+  document.getElementById('outroWrap').classList.remove('show');
+  tickDataHora();
+  renderItems();
+  updHdr();
+}
+
+/* ============================================================
+   TOAST
+============================================================ */
+function showToast(msg, type='') {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'toast show ' + type;
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(() => { t.className = 'toast'; }, 4200);
+}
+</script>
+</body>
+</html>
