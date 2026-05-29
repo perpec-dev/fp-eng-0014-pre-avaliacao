@@ -4,6 +4,7 @@
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1.0"/>
 <title>Pré-Avaliação de Engenharia — Perpec Oilfield Supply</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 
 <!-- ===== CONFIG ===== -->
 <script>
@@ -241,6 +242,7 @@ body{font-family:"Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(
       <button class="btn btn-outline" onclick="limpar()">Limpar Tudo</button>
     </div>
     <div class="act-group" style="align-items:center;gap:10px;flex-wrap:wrap">
+      <button class="btn btn-outline" id="btnPDF" onclick="gerarPDF()">📄 Gerar PDF</button>
       <button class="btn btn-red" id="btnEnviar" onclick="enviar()">⬆ Enviar Pré-Avaliação</button>
     </div>
   </div>
@@ -698,10 +700,14 @@ async function enviar() {
   const btn = document.getElementById('btnEnviar');
   btn.disabled = true; btn.textContent = '⏳ Enviando...';
   try {
+    // 1. Gera o PDF (download local)
+    try { await gerarPDF(true); } catch(e) { console.warn('Falha ao gerar PDF:', e); }
+
+    // 2. Envia ao Make
     const payload = coletarDados();
     if (!CONFIG.WEBHOOK_URL) {
       console.log('PAYLOAD (webhook não configurado):', payload);
-      showToast('Webhook não configurado.\nPayload exibido no console (F12).', 'error');
+      showToast('PDF gerado.\nWebhook não configurado — payload no console (F12).', 'error');
       return;
     }
     const res = await fetch(CONFIG.WEBHOOK_URL, {
@@ -729,6 +735,334 @@ function limpar() {
   tickDataHora();
   renderItems();
   updHdr();
+}
+
+/* ============================================================
+   PDF — reaproveita o padrão visual do form de OF
+============================================================ */
+
+// Pré-carrega o logo do repositório como base64
+(function loadLogoFromRepo(){
+  if (window.LOGO_B64) return;
+  const img = new Image();
+  img.crossOrigin = 'anonymous';
+  img.onload = function(){
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = img.naturalWidth; canvas.height = img.naturalHeight;
+      canvas.getContext('2d').drawImage(img, 0, 0);
+      window.LOGO_B64 = canvas.toDataURL('image/png');
+    } catch(e){}
+  };
+  img.src = 'PERPEC - LOGO PRINCIPAL.png';
+})();
+
+// Lê dimensões reais de cada foto (para preservar aspect ratio no PDF)
+function getImgDims(dataUrl){
+  return new Promise((res) => {
+    const img = new Image();
+    img.onload = () => res({ w: img.naturalWidth, h: img.naturalHeight });
+    img.onerror = () => res({ w: 4, h: 3 });
+    img.src = dataUrl;
+  });
+}
+
+async function gerarPDF(silent) {
+  if (!window.jspdf) { showToast('Biblioteca jsPDF não carregada.', 'error'); return; }
+  // Validação leve (não bloqueia se faltar item, mas alerta)
+  if (!silent) {
+    const erros = validar();
+    if (erros.length) {
+      showToast('Atenção — campos faltando:\n• ' + erros.slice(0,4).join('\n• ') + (erros.length>4?'\n  ...e mais '+(erros.length-4):''), 'error');
+    }
+  }
+
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ orientation:'portrait', unit:'mm', format:'a4' });
+  const data = coletarDados();
+
+  // Paleta (mesma do form de OF)
+  const WHITE=[255,255,255], DARK=[26,18,16], LGRAY=[224,219,213],
+        GRAY=[135,130,125], RED=[192,57,43],
+        BG_CARD=[250,248,245], BG_ROW=[255,250,247], DESC_BG=[248,246,243];
+  const W=210, H=297, ML=10, MR=10, CW=W-ML-MR;
+  let y = 0;
+  const setC = c=>doc.setTextColor(...c);
+  const setF2= c=>doc.setFillColor(...c);
+  const setD = c=>doc.setDrawColor(...c);
+  const logoB64 = window.LOGO_B64 || '';
+
+  function footerLine(){
+    const pg=doc.internal.getCurrentPageInfo().pageNumber;
+    const tot=doc.internal.getNumberOfPages();
+    doc.setFontSize(6.5); doc.setFont('helvetica','italic'); setC([170,165,160]);
+    doc.text('Perpec Oilfield Supply  •  FP-ENG-0001 RevForm.00 •  Pré-Avaliação de Engenharia', W/2, H-6, {align:'center'});
+    doc.setFont('helvetica','normal');
+    doc.text('Pág. '+pg+' / '+tot, W-MR, H-6, {align:'right'});
+  }
+
+  function pageHeader(){
+    if (logoB64) { try { doc.addImage(logoB64,'PNG',ML,3,38,10); } catch(e){} }
+    setD(RED); doc.setLineWidth(0.8); doc.line(0,18,W,18);
+    doc.setFontSize(13); doc.setFont('helvetica','bold'); setC(DARK);
+    doc.text('Pré-Avaliação de Engenharia', W-MR, 9, {align:'right'});
+    doc.setFontSize(7.5); doc.setFont('helvetica','normal'); setC(GRAY);
+    doc.text('FP-ENG-0001 RevForm.00', W-MR, 15, {align:'right'});
+    y = 22;
+    // Strip preta com tipo de avaliação + documento
+    setF2(DARK); doc.rect(ML,y,CW,9,'F');
+    setF2(RED); doc.rect(ML,y,1.8,9,'F'); // barra vermelha lateral
+    doc.setFontSize(10); doc.setFont('helvetica','bold'); setC(WHITE);
+    doc.text((data.tipo_avaliacao||'—').toUpperCase(), ML+4, y+6);
+    let docStr = '';
+    if (data.tipo_documento === 'OF' || data.tipo_documento === 'OA')
+      docStr = data.tipo_documento + (data.numero_documento ? ' ' + data.numero_documento : '');
+    else if (data.tipo_documento === 'Outro')
+      docStr = 'OUTRO: ' + (data.outro_documento_desc || '—');
+    else docStr = '—';
+    doc.text(docStr.toUpperCase(), W-MR-3, y+6, {align:'right'});
+    y += 13;
+  }
+
+  function newPage(){ footerLine(); doc.addPage(); y=0; pageHeader(); y += 2; }
+  function chk(n){ if (y+n > H-14) newPage(); }
+
+  // ---------- helpers de "field" e "card" (do form OF) ----------
+  function mF(label, val, x, w){
+    doc.setFontSize(9); doc.setFont('helvetica','bold');
+    const lines = doc.splitTextToSize(String(val||'—'), w-2);
+    return { label, x, w, lines, h: lines.length*4.8 + 5 };
+  }
+  function mRow(cols){ return { cols, h: Math.max(...cols.map(c=>c.h)) }; }
+  function drawCard(title, rows, tH){
+    const sepH = (rows.length-1)*3;
+    const boxH = 10 + tH + sepH + 4;
+    chk(boxH + 4); const bY = y;
+    setF2(BG_CARD); setD(LGRAY); doc.setLineWidth(0.3);
+    doc.roundedRect(ML, bY, CW, boxH, 2, 2, 'FD');
+    doc.setFontSize(7); doc.setFont('helvetica','normal'); setC(GRAY);
+    doc.text(title.toUpperCase(), ML+3, bY+5);
+    let cy = bY + 10;
+    rows.forEach((row, ri) => {
+      if (ri > 0) { setD(LGRAY); doc.setLineWidth(0.2); doc.line(ML+2, cy, ML+CW-2, cy); cy += 3; }
+      row.cols.forEach(col => {
+        doc.setFontSize(7); doc.setFont('helvetica','normal'); setC(GRAY);
+        if (col.label) doc.text(col.label, col.x, cy);
+        doc.setFontSize(9); doc.setFont('helvetica','bold'); setC(DARK);
+        doc.text(col.lines, col.x, cy+4.5);
+      });
+      cy += row.h;
+    });
+    y = bY + boxH + 4;
+  }
+
+  // ============== PÁGINA 1 ==============
+  pageHeader();
+
+  // Card "Identificação da Avaliação"
+  {
+    const C1 = CW/2 - 4, x1 = ML+4, x2 = ML+4 + C1 + 4, w2 = CW - 8 - C1 - 4;
+    const rows = [
+      mRow([ mF('Avaliador', data.avaliador, x1, C1), mF('Data e Hora', data.data_hora_local, x2, w2) ]),
+      mRow([ mF('Tipo de Avaliação', data.tipo_avaliacao, x1, C1),
+             mF('Tipo de Documento', data.tipo_documento, x2, w2) ])
+    ];
+    if (data.tipo_documento === 'OF' || data.tipo_documento === 'OA') {
+      rows.push(mRow([ mF('Número do Documento', data.numero_documento, x1, CW-8) ]));
+    } else if (data.tipo_documento === 'Outro') {
+      rows.push(mRow([ mF('Documento (Outro)', data.outro_documento_desc, x1, CW-8) ]));
+    }
+    rows.push(mRow([ mF('Origem da Solicitação', data.origem_solicitacao, x1, CW-8) ]));
+    drawCard('Identificação da Avaliação', rows, rows.reduce((a,r)=>a+r.h, 0));
+  }
+
+  // Estatísticas
+  {
+    const C1 = CW/3 - 3, x1 = ML+4, x2 = x1 + C1 + 4, x3 = x2 + C1 + 4;
+    const rows = [ mRow([
+      mF('Total de Itens', String(data.total_itens), x1, C1),
+      mF('Total de Fotos', String(data.total_fotos), x2, C1),
+      mF('Gerado em', new Date().toLocaleString('pt-BR'), x3, C1)
+    ]) ];
+    drawCard('Resumo', rows, rows.reduce((a,r)=>a+r.h, 0));
+  }
+
+  // ============== ITENS ==============
+  chk(14);
+  setF2([240,237,232]); setD(LGRAY); doc.setLineWidth(0.2);
+  doc.rect(ML, y, CW, 6, 'FD');
+  doc.setFontSize(7); doc.setFont('helvetica','bold'); setC(GRAY);
+  doc.text('ITENS DA PRÉ-AVALIAÇÃO', ML+3, y+4);
+  y += 9;
+
+  // Pré-carregar dimensões de todas as fotos (para preservar aspect ratio)
+  const photoDims = {}; // chave: itemId+'_'+idx
+  for (const it of items) {
+    for (let i = 0; i < it.data.fotos.length; i++) {
+      const f = it.data.fotos[i];
+      photoDims[it.id+'_'+i] = await getImgDims(f.dataUrl);
+    }
+  }
+
+  // Renderiza itens em ordem de árvore (depth-first)
+  const ordered = [];
+  const walk = (parentId) => {
+    items.filter(i => i.parentId === parentId).forEach(c => {
+      ordered.push(c); walk(c.id);
+    });
+  };
+  walk(null);
+
+  for (const it of ordered) {
+    drawItemBlock(it);
+  }
+
+  function drawItemBlock(it){
+    const num = numOf(it.id);
+    const depth = depthOf(it.id);
+    const indent = Math.min(depth, 4) * 5; // 0/5/10/15/20mm
+    const xL = ML + indent;
+    const cW = CW - indent;
+    const d = it.data;
+
+    // Header escuro do item (barra vermelha lateral)
+    chk(10);
+    setF2(DARK); doc.rect(xL, y, cW, 7, 'F');
+    setF2(RED);  doc.rect(xL, y, 2, 7, 'F');
+    // Badge com numeração
+    doc.setFontSize(8); doc.setFont('helvetica','bold'); setC([255,180,168]);
+    doc.text(num, xL+4, y+4.7);
+    // Largura do badge na fonte atual
+    const badgeW = doc.getTextWidth(num) + 4;
+    doc.setFontSize(9); doc.setFont('helvetica','bold'); setC(WHITE);
+    const nameLines = doc.splitTextToSize(d.nome || '(sem descrição)', cW - badgeW - 8);
+    doc.text(nameLines[0], xL + 4 + badgeW + 2, y+4.7);
+    y += 7;
+
+    // Corpo: caixa com bg claro
+    // Calcular altura antes para checar quebra de página
+    doc.setFontSize(9);
+    const rastL = doc.splitTextToSize('Rastreabilidade: ' + (d.rastreio || '—'), cW/2 - 4);
+    const servL = doc.splitTextToSize('Cód. Serviço: '   + (d.codServ  || '—'), cW/2 - 4);
+    const rastH = Math.max(rastL.length, servL.length) * 4.4 + 4;
+
+    doc.setFontSize(8.5);
+    const descLab = 'Descrição da Pré-Avaliação:';
+    const descTxt = (d.desc || '—');
+    const descL   = doc.splitTextToSize(descTxt, cW - 8);
+    const descH   = 4 + descL.length * 4 + 3;
+
+    const acoesTxt = (d.acoes || '—');
+    const acoesL   = doc.splitTextToSize(acoesTxt, cW - 8);
+    const acoesH   = 4 + acoesL.length * 4 + 3;
+
+    // Bloco principal (sem fotos)
+    const mainH = 3 + rastH + 2 + descH + 2 + acoesH + 2;
+    chk(mainH + 4);
+    const bY = y;
+    setF2(BG_ROW); setD(LGRAY); doc.setLineWidth(0.2);
+    doc.rect(xL, bY, cW, mainH, 'FD');
+    setF2(RED); doc.rect(xL, bY, 1, mainH, 'F'); // tira lateral fina
+
+    let cy = bY + 4;
+
+    // Rastreabilidade + cód. serviço
+    doc.setFontSize(7); doc.setFont('helvetica','normal'); setC(GRAY);
+    doc.text('RASTREABILIDADE', xL+4, cy);
+    doc.text('CÓDIGO DE SERVIÇO', xL + cW/2 + 2, cy);
+    doc.setFontSize(9); doc.setFont('helvetica','bold'); setC(DARK);
+    doc.text(d.rastreio || '—', xL+4, cy+4);
+    doc.text(d.codServ  || '—', xL + cW/2 + 2, cy+4);
+    cy += rastH;
+
+    // Separador
+    setD(LGRAY); doc.setLineWidth(0.15); doc.line(xL+3, cy, xL+cW-3, cy); cy += 2;
+
+    // Descrição da pré-avaliação
+    doc.setFontSize(7); doc.setFont('helvetica','normal'); setC(GRAY);
+    doc.text(descLab.toUpperCase(), xL+4, cy);
+    doc.setFontSize(8.5); doc.setFont('helvetica','normal'); setC(DARK);
+    doc.text(descL, xL+4, cy+4);
+    cy += descH;
+
+    // Separador
+    setD(LGRAY); doc.setLineWidth(0.15); doc.line(xL+3, cy, xL+cW-3, cy); cy += 2;
+
+    // Futuras ações
+    doc.setFontSize(7); doc.setFont('helvetica','normal'); setC(GRAY);
+    doc.text('POSSÍVEIS FUTURAS AÇÕES', xL+4, cy);
+    doc.setFontSize(8.5); doc.setFont('helvetica','normal'); setC(DARK);
+    doc.text(acoesL, xL+4, cy+4);
+    cy += acoesH;
+
+    y = bY + mainH + 2;
+
+    // ---------- Fotos ----------
+    if (d.fotos && d.fotos.length) {
+      chk(10);
+      // Faixa "Fotos do item X.Y.Z (N)"
+      setF2(DESC_BG); setD(LGRAY); doc.setLineWidth(0.2);
+      doc.rect(xL, y, cW, 6, 'FD');
+      setF2(RED); doc.rect(xL, y, 1, 6, 'F');
+      doc.setFontSize(7); doc.setFont('helvetica','bold'); setC(GRAY);
+      doc.text('FOTOS DO ITEM ' + num + '  (' + d.fotos.length + ')', xL+4, y+4);
+      y += 7;
+
+      // Grade 2 colunas
+      const gap = 3;
+      const slotW = (cW - gap) / 2;
+      const slotH = slotW * 0.75; // 4:3
+      let col = 0;
+
+      for (let i = 0; i < d.fotos.length; i++) {
+        const f = d.fotos[i];
+        const dim = photoDims[it.id+'_'+i] || { w: 4, h: 3 };
+        const scale = Math.min(slotW / dim.w, slotH / dim.h);
+        const drawW = dim.w * scale, drawH = dim.h * scale;
+        const slotX = xL + col * (slotW + gap);
+
+        // Quebra de página se não cabe a linha
+        if (col === 0) chk(slotH + 8);
+
+        // Frame
+        setF2(WHITE); setD(LGRAY); doc.setLineWidth(0.2);
+        doc.rect(slotX, y, slotW, slotH, 'FD');
+        // Imagem centralizada no slot
+        const imgX = slotX + (slotW - drawW)/2;
+        const imgY = y + (slotH - drawH)/2;
+        try {
+          doc.addImage(f.dataUrl, 'JPEG', imgX, imgY, drawW, drawH, undefined, 'FAST');
+        } catch(e) { console.warn('Erro foto:', e); }
+
+        // Legenda
+        doc.setFontSize(6.5); doc.setFont('helvetica','normal'); setC(GRAY);
+        const cap = 'Foto ' + (i+1) + ' — ' + (f.name || '');
+        const capL = doc.splitTextToSize(cap, slotW);
+        doc.text(capL[0] || '', slotX + 1, y + slotH + 3);
+
+        col++;
+        if (col >= 2) {
+          col = 0;
+          y += slotH + 6;
+        }
+      }
+      if (col !== 0) y += slotH + 6; // fechar última linha incompleta
+    }
+
+    y += 3; // espaço antes do próximo item
+  }
+
+  // Footers em todas as páginas
+  const tot = doc.internal.getNumberOfPages();
+  for (let i = 1; i <= tot; i++) { doc.setPage(i); footerLine(); }
+
+  // Nome do arquivo
+  const tag = (data.numero_documento || data.outro_documento_desc || 'doc')
+              .replace(/[^a-zA-Z0-9-]/g, '_').slice(0, 30);
+  const ds  = new Date().toISOString().slice(0,10);
+  doc.save('Pre-Avaliacao-' + (data.tipo_avaliacao || 'ENG') + '-' + tag + '-' + ds + '.pdf');
+
+  if (!silent) showToast('PDF gerado.', 'success');
 }
 
 /* ============================================================
